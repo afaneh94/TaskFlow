@@ -1,5 +1,6 @@
 using FluentAssertions;
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Common.Exceptions;
 using TaskFlow.Application.Features.Tasks;
 using TaskFlow.Domain.Entities;
@@ -134,6 +135,44 @@ public sealed class TaskServiceTests : IDisposable
         var tasks = await _fx.TaskService().GetByProjectAsync(_project.Id);
 
         tasks.Where(t => t.IsOverdue).Select(t => t.Title).Should().Equal("Late");
+    }
+
+    [Fact]
+    public async Task Update_with_current_row_version_saves_changes()
+    {
+        await ArrangeBoardAsync();
+        var current = await _fx.TaskService().GetByIdAsync(IdOf("T1"));
+
+        var updated = await _fx.TaskService().UpdateAsync(current.Id,
+            new SaveTaskRequest("T1 renamed", null, TaskPriority.Critical, null, null, RowVersion: current.RowVersion));
+
+        updated.Title.Should().Be("T1 renamed");
+        updated.Priority.Should().Be(TaskPriority.Critical);
+    }
+
+    [Fact]
+    public async Task Update_with_stale_row_version_throws_conflict()
+    {
+        await ArrangeBoardAsync();
+        var stale = Convert.ToBase64String(new byte[] { 0, 0, 0, 0, 0, 0, 0, 9 });
+
+        var act = () => _fx.TaskService().UpdateAsync(IdOf("T1"),
+            new SaveTaskRequest("Lost update", null, TaskPriority.Low, null, null, RowVersion: stale));
+
+        await act.Should().ThrowAsync<ConflictException>();
+        _fx.Db.Tasks.AsNoTracking().Single(t => t.Title == "T1").Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Update_without_row_version_is_rejected()
+    {
+        await ArrangeBoardAsync();
+
+        var act = () => _fx.TaskService().UpdateAsync(IdOf("T1"),
+            new SaveTaskRequest("No version", null, TaskPriority.Low, null, null));
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .Which.Errors.Should().ContainSingle(e => e.PropertyName == "RowVersion");
     }
 
     public void Dispose() => _fx.Dispose();

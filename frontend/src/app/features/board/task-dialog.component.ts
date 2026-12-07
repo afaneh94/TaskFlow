@@ -88,6 +88,7 @@ export class TaskDialogComponent implements OnInit {
       status: value.status,
       dueDate: toIsoDate(value.dueDate),
       assigneeId: value.assigneeId,
+      rowVersion: this.data.task?.rowVersion ?? null,
     };
 
     const call = this.data.task

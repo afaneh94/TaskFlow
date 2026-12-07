@@ -11,6 +11,9 @@ public sealed class SaveTaskRequestValidator : AbstractValidator<SaveTaskRequest
         RuleFor(x => x.Priority).IsInEnum();
         RuleFor(x => x.Status).IsInEnum().When(x => x.Status.HasValue);
         RuleFor(x => x.AssigneeId).GreaterThan(0).When(x => x.AssigneeId.HasValue);
+        RuleFor(x => x.RowVersion)
+            .Must(RowVersions.IsValid).WithMessage("Row version is not valid.")
+            .When(x => x.RowVersion is not null);
     }
 }
 

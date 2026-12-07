@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using TaskFlow.Domain.Entities;
 
 namespace TaskFlow.Application.Common.Interfaces;
@@ -14,6 +15,9 @@ public interface IApplicationDbContext
     DbSet<TaskItem> Tasks { get; }
     DbSet<Comment> Comments { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
+
+    /// <summary>Change-tracking access, e.g. to set the original concurrency token a client read.</summary>
+    EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

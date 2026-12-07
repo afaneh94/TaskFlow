@@ -98,7 +98,9 @@ public sealed class TestFixture : IDisposable
             Position = position ?? Db.Tasks.Count(t => t.ProjectId == project.Id && t.Status == status),
             CreatedById = createdBy.Id,
             AssigneeId = assignee?.Id,
-            DueDate = due
+            DueDate = due,
+            // The InMemory provider does not generate rowversions; give each task a stable one.
+            RowVersion = [0, 0, 0, 0, 0, 0, 0, 1]
         };
         Db.Tasks.Add(task);
         await Db.SaveChangesAsync();

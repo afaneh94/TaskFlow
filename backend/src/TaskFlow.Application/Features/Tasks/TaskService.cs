@@ -80,6 +80,20 @@ public sealed class TaskService(
     {
         var task = await LoadAuthorizedTaskAsync(taskId, ct);
         await saveValidator.ValidateAndThrowAsync(request, ct);
+        if (!RowVersions.TryDecode(request.RowVersion, out var clientVersion))
+        {
+            throw ValidationErrors.For(nameof(SaveTaskRequest.RowVersion), "Row version is required when updating a task.");
+        }
+
+        // Optimistic concurrency, two layers: fail fast if the client's copy is already stale, and make EF put the
+        // client's version in the UPDATE's WHERE clause so a write that lands in between is caught by SQL Server
+        // (DbUpdateConcurrencyException -> 409).
+        if (!task.RowVersion.AsSpan().SequenceEqual(clientVersion))
+        {
+            throw new ConflictException("This task was changed by someone else. Reload it and try again.");
+        }
+
+        db.Entry(task).Property(t => t.RowVersion).OriginalValue = clientVersion;
         await EnsureAssigneeIsMemberAsync(task.ProjectId, request.AssigneeId, ct);
 
         task.Title = request.Title.Trim();
@@ -222,5 +236,6 @@ public sealed class TaskService(
             t.Comments.Count,
             t.DueDate != null && t.DueDate < today && t.Status != TaskItemStatus.Done,
             t.CreatedAtUtc,
-            t.UpdatedAtUtc));
+            t.UpdatedAtUtc,
+            RowVersions.Encode(t.RowVersion)));
 }

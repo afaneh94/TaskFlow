@@ -26,5 +26,8 @@ public class TaskItem : AuditableEntity
 
     public ICollection<Comment> Comments { get; set; } = new List<Comment>();
 
+    /// <summary>SQL Server rowversion used for optimistic concurrency on edits.</summary>
+    public byte[] RowVersion { get; set; } = [];
+
     public bool IsOverdue(DateOnly today) => DueDate is { } due && due < today && Status != TaskItemStatus.Done;
 }

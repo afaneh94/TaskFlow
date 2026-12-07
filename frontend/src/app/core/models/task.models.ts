@@ -19,6 +19,8 @@ export interface Task {
   isOverdue: boolean;
   createdAtUtc: string;
   updatedAtUtc: string | null;
+  /** Opaque concurrency token; send it back when updating. */
+  rowVersion: string;
 }
 
 export interface SaveTaskRequest {
@@ -28,6 +30,7 @@ export interface SaveTaskRequest {
   dueDate: string | null;
   assigneeId: number | null;
   status?: TaskStatus | null;
+  rowVersion?: string | null;
 }
 
 export interface MoveTaskRequest {
