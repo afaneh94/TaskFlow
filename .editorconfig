@@ -42,3 +42,17 @@ dotnet_naming_symbols.private_fields.applicable_kinds = field
 dotnet_naming_symbols.private_fields.applicable_accessibilities = private
 dotnet_naming_style.underscore_camel.required_prefix = _
 dotnet_naming_style.underscore_camel.capitalization = camel_case
+
+# ---------- Analyzer tuning (see backend/Directory.Build.props) ----------
+[*.cs]
+# LoggerMessage source generation pays off only on hot paths; message templates stay structured either way.
+dotnet_diagnostic.CA1848.severity = none
+# Public types in an application (not a library) are fine; we don't ship a package.
+dotnet_diagnostic.CA1515.severity = none
+# ASP.NET Core has no SynchronizationContext; ConfigureAwait(false) would only add noise.
+dotnet_diagnostic.CA2007.severity = none
+
+# EF Core migrations are generated code.
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
