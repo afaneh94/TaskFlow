@@ -1,0 +1,43 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      microsoft:
+        patterns: ["Microsoft.*", "System.*"]
+      opentelemetry:
+        patterns: ["OpenTelemetry*"]
+      test:
+        patterns: ["xunit*", "coverlet*", "Microsoft.NET.Test.Sdk", "Respawn", "FluentAssertions"]
+    ignore:
+      # Stay on .NET 9 packages until the runtime itself is upgraded.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      # FluentAssertions 7+ changed to a commercial license.
+      - dependency-name: "FluentAssertions"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      angular:
+        patterns: ["@angular/*", "@angular-devkit/*", "angular-eslint", "@angular-eslint/*"]
+      lint:
+        patterns: ["eslint", "typescript-eslint", "@eslint/*"]
+    ignore:
+      # Angular major upgrades are done deliberately with `ng update`, not by a bot.
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@angular-devkit/*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
