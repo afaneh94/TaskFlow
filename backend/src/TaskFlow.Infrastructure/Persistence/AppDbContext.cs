@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<Comment> Comments => Set<Comment>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +46,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 case EntityState.Modified:
                     entry.Entity.UpdatedAtUtc = now;
                     break;
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<ActivityLog>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.OccurredAtUtc == default)
+            {
+                entry.Entity.OccurredAtUtc = now;
             }
         }
     }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Common.Exceptions;
 using TaskFlow.Application.Common.Interfaces;
 using TaskFlow.Application.Common.Security;
+using TaskFlow.Application.Features.Activity;
 using TaskFlow.Domain.Entities;
 using TaskFlow.Domain.Enums;
 
@@ -23,7 +24,7 @@ public sealed class CommentService(
 {
     public async Task<IReadOnlyList<CommentDto>> GetForTaskAsync(int taskId, CancellationToken ct = default)
     {
-        await RequireTaskAccessAsync(taskId, ct);
+        _ = await RequireTaskAccessAsync(taskId, ct);
 
         return await db.Comments
             .AsNoTracking()
@@ -35,7 +36,7 @@ public sealed class CommentService(
 
     public async Task<CommentDto> AddAsync(int taskId, CreateCommentRequest request, CancellationToken ct = default)
     {
-        await RequireTaskAccessAsync(taskId, ct);
+        var task = await RequireTaskAccessAsync(taskId, ct);
         await validator.ValidateAndThrowAsync(request, ct);
 
         var comment = new Comment
@@ -45,6 +46,8 @@ public sealed class CommentService(
             Body = request.Body.Trim()
         };
         db.Comments.Add(comment);
+        db.ActivityLogs.Add(ActivityLog.Create(task.ProjectId, currentUser.UserId, ActivityType.CommentAdded,
+            $"commented on {ActivityText.Quote(task.Title)}", taskId));
         await db.SaveChangesAsync(ct);
 
         var authorName = await db.Users.Where(u => u.Id == comment.AuthorId).Select(u => u.DisplayName).FirstAsync(ct);
@@ -78,25 +81,25 @@ public sealed class CommentService(
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task RequireTaskAccessAsync(int taskId, CancellationToken ct)
+    private async Task<TaskRef> RequireTaskAccessAsync(int taskId, CancellationToken ct)
     {
-        var projectId = await db.Tasks
-            .Where(t => t.Id == taskId)
-            .Select(t => (int?)t.ProjectId)
-            .FirstOrDefaultAsync(ct);
-
-        if (projectId is null)
-        {
-            throw new NotFoundException("Task", taskId);
-        }
+        var task = await db.Tasks
+                       .Where(t => t.Id == taskId)
+                       .Select(t => new TaskRef(t.ProjectId, t.Title))
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw new NotFoundException("Task", taskId);
 
         try
         {
-            await access.RequireMemberAsync(projectId.Value, ct);
+            await access.RequireMemberAsync(task.ProjectId, ct);
         }
         catch (NotFoundException)
         {
             throw new NotFoundException("Task", taskId);
         }
+
+        return task;
     }
+
+    private sealed record TaskRef(int ProjectId, string Title);
 }

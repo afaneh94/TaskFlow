@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using TaskFlow.Application.Common.Diagnostics;
 using TaskFlow.Application.Common.Security;
+using TaskFlow.Application.Features.Activity;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Comments;
 using TaskFlow.Application.Features.Dashboard;
@@ -29,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<ITaskService, TaskService>();
         services.AddScoped<ICommentService, CommentService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<IActivityService, ActivityService>();
 
         return services;
     }

@@ -132,6 +132,8 @@ public sealed class ProjectService(
             JoinedAtUtc = DateTime.UtcNow
         };
         db.ProjectMembers.Add(member);
+        db.ActivityLogs.Add(ActivityLog.Create(projectId, currentUser.UserId, ActivityType.MemberAdded,
+            $"added {user.DisplayName} to the project"));
         await db.SaveChangesAsync(ct);
 
         return new ProjectMemberDto(user.Id, user.Email, user.DisplayName, member.Role, member.JoinedAtUtc);
@@ -159,6 +161,9 @@ public sealed class ProjectService(
         }
 
         db.ProjectMembers.Remove(member);
+        var name = await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayName).FirstAsync(ct);
+        db.ActivityLogs.Add(ActivityLog.Create(projectId, currentUser.UserId, ActivityType.MemberRemoved,
+            $"removed {name} from the project"));
         await db.SaveChangesAsync(ct);
     }
 }

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TaskFlow.Application.Common.Diagnostics;
 using TaskFlow.Application.Common.Interfaces;
 using TaskFlow.Application.Common.Security;
+using TaskFlow.Application.Features.Activity;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Comments;
 using TaskFlow.Application.Features.Dashboard;
@@ -59,6 +60,8 @@ public sealed class TestFixture : IDisposable
     public CommentService CommentService() => new(Db, _currentUser, Access, new CreateCommentRequestValidator());
 
     public DashboardService DashboardService() => new(Db, _currentUser, Clock);
+
+    public ActivityService ActivityService() => new(Db, Access);
 
     public async Task<User> AddUserAsync(string name)
     {

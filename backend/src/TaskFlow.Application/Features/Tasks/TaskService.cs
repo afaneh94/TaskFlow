@@ -4,6 +4,7 @@ using TaskFlow.Application.Common;
 using TaskFlow.Application.Common.Exceptions;
 using TaskFlow.Application.Common.Interfaces;
 using TaskFlow.Application.Common.Security;
+using TaskFlow.Application.Features.Activity;
 using TaskFlow.Domain.Entities;
 using TaskFlow.Domain.Enums;
 
@@ -73,6 +74,11 @@ public sealed class TaskService(
         db.Tasks.Add(task);
         await db.SaveChangesAsync(ct);
 
+        // Second statement because the task id is database-generated and the log deliberately has no FK to Tasks.
+        db.ActivityLogs.Add(ActivityLog.Create(projectId, currentUser.UserId, ActivityType.TaskCreated,
+            $"created {ActivityText.Quote(task.Title)} in {ActivityText.Status(task.Status)}", task.Id));
+        await db.SaveChangesAsync(ct);
+
         return await GetByIdAsync(task.Id, ct);
     }
 
@@ -100,10 +106,19 @@ public sealed class TaskService(
         task.Description = request.Description?.Trim();
         task.Priority = request.Priority;
         task.DueDate = request.DueDate;
+        var previousAssigneeId = task.AssigneeId;
         task.AssigneeId = request.AssigneeId;
+        RecordActivity(task, ActivityType.TaskUpdated, $"updated {ActivityText.Quote(task.Title)}");
+
+        if (previousAssigneeId != task.AssigneeId)
+        {
+            await RecordAssignmentAsync(task, ct);
+        }
 
         if (request.Status is { } newStatus && newStatus != task.Status)
         {
+            RecordMove(task, task.Status, newStatus);
+
             // Changing column from the edit form appends the task to the end of the new column.
             await PlaceTaskAsync(task, newStatus, targetPosition: null, ct);
         }
@@ -117,6 +132,12 @@ public sealed class TaskService(
         var task = await LoadAuthorizedTaskAsync(taskId, ct);
         await moveValidator.ValidateAndThrowAsync(request, ct);
 
+        if (task.Status != request.Status)
+        {
+            // Reordering inside a column is too noisy for the audit trail; column changes are recorded.
+            RecordMove(task, task.Status, request.Status);
+        }
+
         await PlaceTaskAsync(task, request.Status, request.Position, ct);
         await db.SaveChangesAsync(ct);
 
@@ -128,6 +149,7 @@ public sealed class TaskService(
         var task = await LoadAuthorizedTaskAsync(taskId, ct);
 
         db.Tasks.Remove(task);
+        RecordActivity(task, ActivityType.TaskDeleted, $"deleted {ActivityText.Quote(task.Title)}");
 
         // Close the gap left in the column.
         var remaining = await db.Tasks
@@ -169,6 +191,25 @@ public sealed class TaskService(
                 .Where(t => t.Status == sourceStatus)
                 .OrderBy(t => t.Position).ThenBy(t => t.Id));
         }
+    }
+
+    private void RecordActivity(TaskItem task, ActivityType type, string summary) =>
+        db.ActivityLogs.Add(ActivityLog.Create(task.ProjectId, currentUser.UserId, type, summary, task.Id));
+
+    private void RecordMove(TaskItem task, TaskItemStatus from, TaskItemStatus to) =>
+        RecordActivity(task, ActivityType.TaskMoved,
+            $"moved {ActivityText.Quote(task.Title)} from {ActivityText.Status(from)} to {ActivityText.Status(to)}");
+
+    private async Task RecordAssignmentAsync(TaskItem task, CancellationToken ct)
+    {
+        if (task.AssigneeId is not { } assigneeId)
+        {
+            RecordActivity(task, ActivityType.TaskAssigned, $"unassigned {ActivityText.Quote(task.Title)}");
+            return;
+        }
+
+        var name = await db.Users.Where(u => u.Id == assigneeId).Select(u => u.DisplayName).FirstAsync(ct);
+        RecordActivity(task, ActivityType.TaskAssigned, $"assigned {ActivityText.Quote(task.Title)} to {name}");
     }
 
     private static void Renumber(IEnumerable<TaskItem> orderedColumn)
