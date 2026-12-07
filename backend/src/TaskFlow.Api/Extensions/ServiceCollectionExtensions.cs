@@ -111,6 +111,8 @@ public static class ServiceCollectionExtensions
             policy.WithOrigins(origins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
+                // The refresh token travels in an HttpOnly cookie, and SignalR negotiates with credentials.
+                .AllowCredentials()
                 .WithExposedHeaders("X-Correlation-ID")));
 
         return services;

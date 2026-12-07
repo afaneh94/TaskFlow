@@ -12,5 +12,6 @@ public sealed class JwtOptions
     /// <summary>HMAC-SHA256 signing key; must be at least 32 characters. Never commit a real key.</summary>
     [Required, MinLength(32)] public string SigningKey { get; init; } = string.Empty;
 
-    [Range(1, 1440)] public int AccessTokenMinutes { get; init; } = 60;
+    /// <summary>Short-lived on purpose: sessions are extended with rotating refresh tokens.</summary>
+    [Range(1, 1440)] public int AccessTokenMinutes { get; init; } = 15;
 }

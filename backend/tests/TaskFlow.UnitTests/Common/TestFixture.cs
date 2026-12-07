@@ -1,4 +1,8 @@
+using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using TaskFlow.Application.Common.Diagnostics;
 using TaskFlow.Application.Common.Interfaces;
 using TaskFlow.Application.Common.Security;
 using TaskFlow.Application.Features.Auth;
@@ -39,9 +43,12 @@ public sealed class TestFixture : IDisposable
 
     private ProjectAccessGuard Access => new(Db, _currentUser);
 
+    public TaskFlowMetrics Metrics { get; } = new(new TestMeterFactory());
+
     public AuthService AuthService(IPasswordHasher hasher) => new(
         Db, hasher, new FakeTokenGenerator(), _currentUser,
-        new RegisterRequestValidator(), new LoginRequestValidator());
+        new RegisterRequestValidator(), new LoginRequestValidator(),
+        Options.Create(new RefreshTokenOptions { RefreshTokenDays = 7 }), Clock, Metrics, NullLogger<AuthService>.Instance);
 
     public ProjectService ProjectService() => new(
         Db, _currentUser, Access, new SaveProjectRequestValidator(), new AddMemberRequestValidator());
@@ -122,6 +129,25 @@ public sealed class TestFixture : IDisposable
 
 public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 {
-    public override DateTimeOffset GetUtcNow() => now;
+    private DateTimeOffset _now = now;
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public void Advance(TimeSpan by) => _now = _now.Add(by);
+}
+
+/// <summary>Creates real (unlistened) meters so services that record metrics can be constructed in tests.</summary>
+public sealed class TestMeterFactory : IMeterFactory
+{
+    private readonly List<Meter> _meters = [];
+
+    public Meter Create(MeterOptions options)
+    {
+        var meter = new Meter(options);
+        _meters.Add(meter);
+        return meter;
+    }
+
+    public void Dispose() => _meters.ForEach(m => m.Dispose());
 }
 

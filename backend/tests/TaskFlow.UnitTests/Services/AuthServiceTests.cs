@@ -22,8 +22,8 @@ public sealed class AuthServiceTests : IDisposable
         var user = _fx.Db.Users.Single();
         user.Email.Should().Be("jane@example.test");
         user.PasswordHash.Should().NotBe("Secret123").And.StartWith("$2");
-        response.AccessToken.Should().NotBeNullOrWhiteSpace();
-        response.User.Email.Should().Be("jane@example.test");
+        response.Response.AccessToken.Should().NotBeNullOrWhiteSpace();
+        response.Response.User.Email.Should().Be("jane@example.test");
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public sealed class AuthServiceTests : IDisposable
 
         var response = await _sut.LoginAsync(new LoginRequest("Jane@Example.test", "Secret123"));
 
-        response.User.DisplayName.Should().Be("Jane");
-        response.AccessToken.Should().NotBeNullOrWhiteSpace();
+        response.Response.User.DisplayName.Should().Be("Jane");
+        response.Response.AccessToken.Should().NotBeNullOrWhiteSpace();
     }
 
     [Theory]

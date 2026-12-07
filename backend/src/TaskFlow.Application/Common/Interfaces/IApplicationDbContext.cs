@@ -13,6 +13,7 @@ public interface IApplicationDbContext
     DbSet<ProjectMember> ProjectMembers { get; }
     DbSet<TaskItem> Tasks { get; }
     DbSet<Comment> Comments { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

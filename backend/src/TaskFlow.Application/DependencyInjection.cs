@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using TaskFlow.Application.Common.Diagnostics;
 using TaskFlow.Application.Common.Security;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Comments;
@@ -15,6 +16,12 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<TaskFlowMetrics>();
+
+        services.AddOptions<RefreshTokenOptions>()
+            .BindConfiguration(RefreshTokenOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddScoped<ProjectAccessGuard>();
         services.AddScoped<IAuthService, AuthService>();
