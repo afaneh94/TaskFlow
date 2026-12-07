@@ -6,11 +6,15 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '../core/auth/auth.service';
 import { RealtimeService } from '../core/realtime/realtime.service';
+import { NotificationBellComponent } from './notification-bell.component';
 import { initials } from '../shared/task-meta';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatToolbarModule, MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [
+    RouterOutlet, RouterLink, RouterLinkActive, MatToolbarModule, MatButtonModule, MatIconModule, MatMenuModule,
+    NotificationBellComponent,
+  ],
   template: `
     <mat-toolbar class="toolbar">
       <a routerLink="/dashboard" class="brand">
@@ -23,6 +27,7 @@ import { initials } from '../shared/task-meta';
       </nav>
       <span class="spacer"></span>
       @if (auth.currentUser(); as user) {
+        <app-notification-bell />
         <button mat-button [matMenuTriggerFor]="userMenu" class="user-button">
           <span class="avatar">{{ initials(user.displayName) }}</span>
           <span class="user-name">{{ user.displayName }}</span>
