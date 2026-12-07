@@ -19,6 +19,7 @@ try
     var builder = WebApplication.CreateBuilder(args);
 
     builder.AddSerilogLogging();
+    builder.AddTelemetry();
 
     builder.Services
         .AddApplication()
