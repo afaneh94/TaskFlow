@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Application.Common.Interfaces;
+using TaskFlow.Application.Features.Notifications;
 using TaskFlow.Application.Features.Realtime;
 
 namespace TaskFlow.Api.Realtime;
@@ -15,6 +16,9 @@ public interface IBoardClient
     Task TaskMoved(TaskChangedEvent e);
     Task TaskDeleted(TaskDeletedEvent e);
     Task CommentAdded(CommentAddedEvent e);
+
+    /// <summary>Sent to the recipient's connections only (SignalR user = JWT "sub"), not to a project group.</summary>
+    Task NotificationCreated(NotificationDto notification);
 }
 
 /// <summary>

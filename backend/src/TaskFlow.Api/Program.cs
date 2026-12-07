@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Serilog;
+using TaskFlow.Api.BackgroundJobs;
 using TaskFlow.Api.ErrorHandling;
 using TaskFlow.Api.Extensions;
 using TaskFlow.Api.Middleware;
@@ -45,7 +46,8 @@ try
         .AddFrontendCors(builder.Configuration)
         .AddAuthRateLimiting(builder.Configuration)
         .AddTaskFlowHealthChecks()
-        .AddRealtime();
+        .AddRealtime()
+        .AddBackgroundJobs();
 
     var app = builder.Build();
 

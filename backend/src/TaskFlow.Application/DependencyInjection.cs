@@ -6,6 +6,7 @@ using TaskFlow.Application.Features.Activity;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Comments;
 using TaskFlow.Application.Features.Dashboard;
+using TaskFlow.Application.Features.Notifications;
 using TaskFlow.Application.Features.Projects;
 using TaskFlow.Application.Features.Tasks;
 
@@ -31,6 +32,8 @@ public static class DependencyInjection
         services.AddScoped<ICommentService, CommentService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IActivityService, ActivityService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<DueDateNotifier>();
 
         return services;
     }

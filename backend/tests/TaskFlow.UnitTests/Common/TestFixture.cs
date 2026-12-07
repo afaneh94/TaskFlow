@@ -9,6 +9,7 @@ using TaskFlow.Application.Features.Activity;
 using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Comments;
 using TaskFlow.Application.Features.Dashboard;
+using TaskFlow.Application.Features.Notifications;
 using TaskFlow.Application.Features.Projects;
 using TaskFlow.Application.Features.Realtime;
 using TaskFlow.Application.Features.Tasks;
@@ -66,6 +67,13 @@ public sealed class TestFixture : IDisposable
     public DashboardService DashboardService() => new(Db, _currentUser, Clock);
 
     public ActivityService ActivityService() => new(Db, Access);
+
+    public List<(int UserId, NotificationDto Notification)> PushedNotifications { get; } = [];
+
+    public DueDateNotifier DueDateNotifier() => new(
+        Db, Clock, new RecordingNotificationPublisher(PushedNotifications), Metrics, NullLogger<DueDateNotifier>.Instance);
+
+    public NotificationService NotificationService() => new(Db, _currentUser, Clock);
 
     public async Task<User> AddUserAsync(string name)
     {
@@ -174,6 +182,15 @@ public sealed class RecordingBoardEventPublisher : IBoardEventPublisher
     private Task Record(string name, int projectId, object payload)
     {
         Published.Add((name, projectId, payload));
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class RecordingNotificationPublisher(List<(int UserId, NotificationDto Notification)> sink) : INotificationPublisher
+{
+    public Task NotificationCreatedAsync(int userId, NotificationDto notification, CancellationToken ct = default)
+    {
+        sink.Add((userId, notification));
         return Task.CompletedTask;
     }
 }
