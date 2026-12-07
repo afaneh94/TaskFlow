@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text;
 using System.Threading.RateLimiting;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -46,6 +47,30 @@ public static class ServiceCollectionExtensions
             });
 
         services.AddAuthorization();
+        return services;
+    }
+
+    /// <summary>
+    /// URL-segment versioning (<c>/api/v1/...</c>): visible in logs and caches, trivial to route at a gateway, and
+    /// impossible to forget in a client. Supported/deprecated versions are reported in api-supported-versions.
+    /// </summary>
+    public static IServiceCollection AddApiVersioningWithExplorer(this IServiceCollection services)
+    {
+        services
+            .AddApiVersioning(options =>
+            {
+                options.DefaultApiVersion = new ApiVersion(1, 0);
+                options.AssumeDefaultVersionWhenUnspecified = false;
+                options.ReportApiVersions = true;
+                options.ApiVersionReader = new UrlSegmentApiVersionReader();
+            })
+            .AddMvc()
+            .AddApiExplorer(options =>
+            {
+                options.GroupNameFormat = "'v'VVV";
+                options.SubstituteApiVersionInUrl = true;
+            });
+
         return services;
     }
 

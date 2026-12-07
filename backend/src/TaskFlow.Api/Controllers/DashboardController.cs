@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaskFlow.Application.Features.Dashboard;
@@ -6,7 +7,8 @@ namespace TaskFlow.Api.Controllers;
 
 [ApiController]
 [Authorize]
-[Route("api/dashboard")]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/dashboard")]
 [Produces("application/json")]
 public sealed class DashboardController(IDashboardService dashboard) : ControllerBase
 {

@@ -38,6 +38,7 @@ try
 
     builder.Services
         .AddApiProblemDetails()
+        .AddApiVersioningWithExplorer()
         .AddJwtAuthentication()
         .AddSwaggerWithJwt()
         .AddFrontendCors(builder.Configuration)

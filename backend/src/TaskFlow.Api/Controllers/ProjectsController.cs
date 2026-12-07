@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaskFlow.Application.Features.Projects;
@@ -6,7 +7,8 @@ namespace TaskFlow.Api.Controllers;
 
 [ApiController]
 [Authorize]
-[Route("api/projects")]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/projects")]
 [Produces("application/json")]
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public sealed class ProjectsController(IProjectService projects) : ControllerBase
