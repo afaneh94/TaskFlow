@@ -1,6 +1,8 @@
-# Local demo stack: SQL Server 2022 + TaskFlow API.
-# Usage:  docker compose up --build   ->  API on http://localhost:5101/swagger
-# The values below are for local development only. Override them (e.g. via a .env file) and never reuse them elsewhere.
+# Local demo stack: SQL Server 2022 + TaskFlow API + Angular app behind nginx.
+#   docker compose up --build    ->  app on http://localhost:4201, API/Swagger on http://localhost:5101/swagger
+# Startup order is enforced by health checks: sqlserver (accepts queries) -> api (/health/ready) -> web.
+# The credentials below are local-development defaults only. Override them (e.g. in a .env file) and never reuse them.
+# SQL Server needs ~2 GB of memory available to Docker.
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -22,6 +24,7 @@ services:
   api:
     build:
       context: ./backend
+    image: taskflow-api
     container_name: taskflow-api
     depends_on:
       sqlserver:
@@ -32,8 +35,32 @@ services:
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=TaskFlowDb;User Id=sa;Password=${SA_PASSWORD:-TaskFlow_Dev_Pass123};TrustServerCertificate=True"
       Jwt__SigningKey: "${JWT_SIGNING_KEY:-DEV-ONLY-docker-signing-key-change-me-0123456789}"
       Cors__AllowedOrigins__0: "http://localhost:4201"
+      # Honour X-Forwarded-For from the nginx container so per-client rate limiting sees real client IPs.
+      # This trusts any proxy, which is only acceptable because this is a local stack (see README > Security).
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # Uncomment to export traces/metrics/logs to an OTLP collector (e.g. the .NET Aspire dashboard).
+      # OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
     ports:
       - "5101:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  web:
+    build:
+      context: ./frontend
+    image: taskflow-web
+    container_name: taskflow-web
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_UPSTREAM: "api:8080"
+    ports:
+      - "4201:8080"
 
 volumes:
   taskflow-sql-data:
