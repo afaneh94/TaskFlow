@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Serilog;
 using TaskFlow.Api.Extensions;
 using TaskFlow.Api.Middleware;
 using TaskFlow.Api.Services;
@@ -8,55 +9,77 @@ using TaskFlow.Application.Common.Interfaces;
 using TaskFlow.Infrastructure;
 using TaskFlow.Infrastructure.Persistence.Seed;
 
-var builder = WebApplication.CreateBuilder(args);
+// Minimal console logger for failures that happen before the host (and Serilog proper) is built.
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console(formatProvider: System.Globalization.CultureInfo.InvariantCulture)
+    .CreateLogger();
 
-builder.Services
-    .AddApplication()
-    .AddInfrastructure(builder.Configuration);
-
-builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-
-builder.Services
-    .AddControllers()
-    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-
-builder.Services
-    .AddJwtAuthentication(builder.Configuration)
-    .AddSwaggerWithJwt()
-    .AddFrontendCors(builder.Configuration);
-
-// Basic brute-force protection for the anonymous auth endpoints.
-builder.Services.AddRateLimiter(options =>
+try
 {
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
-});
+    var builder = WebApplication.CreateBuilder(args);
 
-var app = builder.Build();
+    builder.AddSerilogLogging();
 
-app.UseMiddleware<ExceptionHandlingMiddleware>();
+    builder.Services
+        .AddApplication()
+        .AddInfrastructure(builder.Configuration);
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI(o => o.DocumentTitle = "TaskFlow API");
+    builder.Services.AddHttpContextAccessor();
+    builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
-    using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync();
+    builder.Services
+        .AddControllers()
+        .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+    builder.Services
+        .AddJwtAuthentication(builder.Configuration)
+        .AddSwaggerWithJwt()
+        .AddFrontendCors(builder.Configuration);
+
+    // Basic brute-force protection for the anonymous auth endpoints.
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+    });
+
+    var app = builder.Build();
+
+    app.UseMiddleware<CorrelationIdMiddleware>();
+    app.UseStructuredRequestLogging();
+    app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseSwagger();
+        app.UseSwaggerUI(o => o.DocumentTitle = "TaskFlow API");
+
+        using var scope = app.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync();
+    }
+
+    app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
+    app.UseRateLimiter();
+    app.UseAuthentication();
+    app.UseAuthorization();
+
+    app.MapControllers();
+    app.MapGet("/health", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
+
+    await app.RunAsync();
 }
-
-app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
-app.UseRateLimiter();
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
-
-app.Run();
+catch (Exception ex) when (ex is not HostAbortedException)
+{
+    // HostAbortedException is thrown on purpose by design-time tooling (dotnet ef); don't report it as a crash.
+    Log.Fatal(ex, "TaskFlow API terminated unexpectedly");
+    throw;
+}
+finally
+{
+    await Log.CloseAndFlushAsync();
+}
 
 // Exposed for WebApplicationFactory-based integration tests.
 public partial class Program;
