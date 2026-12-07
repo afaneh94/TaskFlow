@@ -1,0 +1,127 @@
+using Microsoft.EntityFrameworkCore;
+using TaskFlow.Application.Common.Interfaces;
+using TaskFlow.Application.Common.Security;
+using TaskFlow.Application.Features.Auth;
+using TaskFlow.Application.Features.Comments;
+using TaskFlow.Application.Features.Dashboard;
+using TaskFlow.Application.Features.Projects;
+using TaskFlow.Application.Features.Tasks;
+using TaskFlow.Domain.Entities;
+using TaskFlow.Domain.Enums;
+using TaskFlow.Infrastructure.Persistence;
+
+namespace TaskFlow.UnitTests.Common;
+
+/// <summary>
+/// Builds application services on top of an isolated EF Core InMemory database.
+/// Switch the acting user with <see cref="ActAs"/>.
+/// </summary>
+public sealed class TestFixture : IDisposable
+{
+    public static readonly DateOnly Today = new(2025, 6, 15);
+
+    private readonly FakeCurrentUser _currentUser = new();
+
+    public TestFixture()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"taskflow-tests-{Guid.NewGuid()}")
+            .Options;
+        Db = new AppDbContext(options);
+        Clock = new FixedTimeProvider(new DateTimeOffset(Today.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
+    }
+
+    public AppDbContext Db { get; }
+    public FixedTimeProvider Clock { get; }
+    public int CurrentUserId => _currentUser.UserId;
+
+    public void ActAs(User user) => _currentUser.Id = user.Id;
+
+    private ProjectAccessGuard Access => new(Db, _currentUser);
+
+    public AuthService AuthService(IPasswordHasher hasher) => new(
+        Db, hasher, new FakeTokenGenerator(), _currentUser,
+        new RegisterRequestValidator(), new LoginRequestValidator());
+
+    public ProjectService ProjectService() => new(
+        Db, _currentUser, Access, new SaveProjectRequestValidator(), new AddMemberRequestValidator());
+
+    public TaskService TaskService() => new(
+        Db, _currentUser, Access, Clock, new SaveTaskRequestValidator(), new MoveTaskRequestValidator());
+
+    public CommentService CommentService() => new(Db, _currentUser, Access, new CreateCommentRequestValidator());
+
+    public DashboardService DashboardService() => new(Db, _currentUser, Clock);
+
+    public async Task<User> AddUserAsync(string name)
+    {
+        var user = new User
+        {
+            Email = $"{name.ToLowerInvariant()}@example.test",
+            DisplayName = name,
+            PasswordHash = "not-a-real-hash"
+        };
+        Db.Users.Add(user);
+        await Db.SaveChangesAsync();
+        return user;
+    }
+
+    public async Task<Project> AddProjectAsync(string name, User owner, params User[] members)
+    {
+        var project = new Project { Name = name };
+        project.AddMember(owner.Id, ProjectRole.Owner);
+        foreach (var member in members)
+        {
+            project.AddMember(member.Id, ProjectRole.Member);
+        }
+
+        Db.Projects.Add(project);
+        await Db.SaveChangesAsync();
+        return project;
+    }
+
+    public async Task<TaskItem> AddTaskAsync(Project project, User createdBy, string title,
+        TaskItemStatus status = TaskItemStatus.Todo, int? position = null, User? assignee = null, DateOnly? due = null)
+    {
+        var task = new TaskItem
+        {
+            ProjectId = project.Id,
+            Title = title,
+            Status = status,
+            Position = position ?? Db.Tasks.Count(t => t.ProjectId == project.Id && t.Status == status),
+            CreatedById = createdBy.Id,
+            AssigneeId = assignee?.Id,
+            DueDate = due
+        };
+        Db.Tasks.Add(task);
+        await Db.SaveChangesAsync();
+        return task;
+    }
+
+    /// <summary>Reads the titles of a column in position order, bypassing the change tracker cache.</summary>
+    public List<string> Column(Project project, TaskItemStatus status) =>
+        Db.Tasks.AsNoTracking()
+            .Where(t => t.ProjectId == project.Id && t.Status == status)
+            .OrderBy(t => t.Position)
+            .Select(t => t.Title)
+            .ToList();
+
+    public void Dispose() => Db.Dispose();
+
+    private sealed class FakeCurrentUser : ICurrentUserService
+    {
+        public int Id { get; set; }
+        public int UserId => Id > 0 ? Id : throw new UnauthorizedAccessException();
+    }
+
+    private sealed class FakeTokenGenerator : IJwtTokenGenerator
+    {
+        public AccessToken Generate(User user) => new($"token-for-{user.Id}", DateTime.UtcNow.AddHours(1));
+    }
+}
+
+public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+}
+
