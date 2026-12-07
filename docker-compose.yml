@@ -38,7 +38,7 @@ services:
       # Honour X-Forwarded-For from the nginx container so per-client rate limiting sees real client IPs.
       # This trusts any proxy, which is only acceptable because this is a local stack (see README > Security).
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      # Uncomment to export traces/metrics/logs to an OTLP collector (e.g. the .NET Aspire dashboard).
+      # Uncomment to export traces and metrics to an OTLP collector (e.g. the .NET Aspire dashboard).
       # OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
     ports:
       - "5101:8080"
