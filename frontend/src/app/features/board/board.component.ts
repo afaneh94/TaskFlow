@@ -1,6 +1,7 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { debounceTime, filter, forkJoin, merge, Subject } from 'rxjs';
 import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -11,18 +12,21 @@ import { ProjectService } from '../../core/services/project.service';
 import { TaskService } from '../../core/services/task.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { RealtimeService } from '../../core/realtime/realtime.service';
+import { BoardEvent } from '../../core/models/realtime.models';
 import { ProjectDetail } from '../../core/models/project.models';
 import { Task, TaskStatus } from '../../core/models/task.models';
 import { STATUS_COLUMNS } from '../../shared/task-meta';
 import { TaskCardComponent } from './task-card.component';
 import { TaskDialogComponent, TaskDialogData, TaskDialogResult } from './task-dialog.component';
 import { MembersDialogComponent, MembersDialogData } from './members-dialog.component';
+import { ActivityPanelComponent } from './activity-panel.component';
 
 @Component({
   selector: 'app-board',
   imports: [
     RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragPlaceholder,
-    MatButtonModule, MatIconModule, MatProgressBarModule, MatTooltipModule, TaskCardComponent,
+    MatButtonModule, MatIconModule, MatProgressBarModule, MatTooltipModule, TaskCardComponent, ActivityPanelComponent,
   ],
   templateUrl: './board.component.html',
   styleUrl: './board.component.scss',
@@ -37,10 +41,13 @@ export class BoardComponent {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  protected readonly realtime = inject(RealtimeService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly project = signal<ProjectDetail | null>(null);
   protected readonly tasks = signal<Task[]>([]);
   protected readonly loading = signal(true);
+  protected readonly showActivity = signal(false);
 
   protected readonly projectId = computed(() => Number(this.id()));
 
@@ -53,8 +60,26 @@ export class BoardComponent {
     }));
   });
 
+  /** Collapses bursts of live events (e.g. a teammate dragging several cards) into one refetch. */
+  private readonly resync = new Subject<void>();
+
   constructor() {
-    effect(() => this.load(this.projectId()));
+    effect((onCleanup) => {
+      const projectId = this.projectId();
+      untracked(() => {
+        this.load(projectId);
+        void this.realtime.joinProject(projectId);
+      });
+      onCleanup(() => void this.realtime.leaveProject(projectId));
+    });
+
+    this.realtime.boardEvents$
+      .pipe(filter((e) => e.projectId === this.projectId()), takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.apply(event));
+
+    merge(this.resync, this.realtime.resynced$)
+      .pipe(debounceTime(300), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.reloadTasks());
   }
 
   protected drop(event: CdkDragDrop<Task[]>, targetStatus: TaskStatus): void {
@@ -78,7 +103,7 @@ export class BoardComponent {
     this.tasks.update((all) => all.map((t) => changes.get(t.id) ?? t));
 
     this.taskService.move(task.id, { status: targetStatus, position: event.currentIndex }).subscribe({
-      next: (updated) => this.tasks.update((all) => all.map((t) => (t.id === updated.id ? updated : t))),
+      next: (updated) => this.upsert(updated),
       error: (err) => {
         this.notifications.error(err, 'Could not move the task.');
         this.load(this.projectId());
@@ -129,6 +154,35 @@ export class BoardComponent {
       });
   }
 
+  /**
+   * Applies a teammate's change. Creates and edits carry the full task, so they are merged in place. Moves and
+   * deletes renumber sibling cards (and bump their row versions) on the server, so those trigger a debounced refetch
+   * of the board instead of trying to replay the server's ordering logic here.
+   */
+  private apply(event: BoardEvent): void {
+    switch (event.type) {
+      case 'TaskCreated':
+      case 'TaskUpdated':
+        this.upsert(event.task);
+        break;
+      case 'TaskMoved':
+      case 'TaskDeleted':
+        this.resync.next();
+        break;
+      case 'CommentAdded':
+        if (event.actorId !== this.auth.currentUser()?.id) {
+          this.tasks.update((all) =>
+            all.map((t) => (t.id === event.comment.taskId ? { ...t, commentCount: t.commentCount + 1 } : t)),
+          );
+        }
+        break;
+    }
+  }
+
+  private upsert(task: Task): void {
+    this.tasks.update((all) => (all.some((t) => t.id === task.id) ? all.map((t) => (t.id === task.id ? task : t)) : [...all, task]));
+  }
+
   private load(projectId: number): void {
     this.loading.set(true);
     forkJoin({
@@ -142,7 +196,7 @@ export class BoardComponent {
       },
       error: (err) => {
         this.notifications.error(err, 'Could not load the board.');
-        this.router.navigate(['/projects']);
+        void this.router.navigate(['/projects']);
       },
     });
   }

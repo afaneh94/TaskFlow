@@ -1,10 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '../core/auth/auth.service';
+import { RealtimeService } from '../core/realtime/realtime.service';
 import { initials } from '../shared/task-meta';
 
 @Component({
@@ -52,7 +53,17 @@ import { initials } from '../shared/task-meta';
     @media (max-width: 640px) { .user-name { display: none; } .content { padding: 12px; } }
   `,
 })
-export class ShellComponent {
+export class ShellComponent implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   protected readonly initials = initials;
+  private readonly realtime = inject(RealtimeService);
+
+  // The shell only exists while signed in, so it owns the lifetime of the live connection.
+  ngOnInit(): void {
+    void this.realtime.start();
+  }
+
+  ngOnDestroy(): void {
+    void this.realtime.stop();
+  }
 }
