@@ -99,6 +99,38 @@ public sealed class DbSeeder(AppDbContext db, IPasswordHasher passwordHasher, Ti
             new Comment { TaskItemId = blog.Id, AuthorId = demo.Id, Body = "Blocked on the card component, should be unblocked tomorrow." });
         await db.SaveChangesAsync(ct);
 
+        // A short, back-dated history so the activity feed isn't empty on first run.
+        var now = clock.GetUtcNow().UtcDateTime;
+        var history = new List<ActivityLog>();
+        for (var i = 0; i < tasks.Count; i++)
+        {
+            var task = tasks[i];
+            var entry = ActivityLog.Create(task.ProjectId, task.CreatedById, ActivityType.TaskCreated,
+                $"created “{task.Title}” in {ColumnName(task.Status)}", task.Id);
+            entry.OccurredAtUtc = now.AddHours(-(tasks.Count - i) * 6);
+            history.Add(entry);
+        }
+        history.Add(Entry(website.Id, alex, ActivityType.TaskMoved, $"moved “{nav.Title}” from In progress to Review", nav.Id, hoursAgo: 5));
+        history.Add(Entry(website.Id, alex, ActivityType.CommentAdded, $"commented on “{nav.Title}”", nav.Id, hoursAgo: 5));
+        history.Add(Entry(website.Id, demo, ActivityType.CommentAdded, $"commented on “{nav.Title}”", nav.Id, hoursAgo: 3));
+        history.Add(Entry(website.Id, demo, ActivityType.CommentAdded, $"commented on “{blog.Title}”", blog.Id, hoursAgo: 1));
+        db.ActivityLogs.AddRange(history);
+        await db.SaveChangesAsync(ct);
+
+        ActivityLog Entry(int projectId, User actor, ActivityType type, string summary, int taskId, int hoursAgo)
+        {
+            var entry = ActivityLog.Create(projectId, actor.Id, type, summary, taskId);
+            entry.OccurredAtUtc = now.AddHours(-hoursAgo);
+            return entry;
+        }
+
+        static string ColumnName(TaskItemStatus status) => status switch
+        {
+            TaskItemStatus.Todo => "To do",
+            TaskItemStatus.InProgress => "In progress",
+            _ => status.ToString()
+        };
+
         logger.LogInformation("Seeded {Users} users, {Projects} projects and {Tasks} tasks.", 3, 2, tasks.Count);
     }
 }
