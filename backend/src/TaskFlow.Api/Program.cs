@@ -35,7 +35,8 @@ try
     builder.Services
         .AddJwtAuthentication(builder.Configuration)
         .AddSwaggerWithJwt()
-        .AddFrontendCors(builder.Configuration);
+        .AddFrontendCors(builder.Configuration)
+        .AddTaskFlowHealthChecks();
 
     // Basic brute-force protection for the anonymous auth endpoints.
     builder.Services.AddRateLimiter(options =>
@@ -67,7 +68,7 @@ try
     app.UseAuthorization();
 
     app.MapControllers();
-    app.MapGet("/health", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
+    app.MapTaskFlowHealthChecks();
 
     await app.RunAsync();
 }
