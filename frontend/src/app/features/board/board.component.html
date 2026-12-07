@@ -1,0 +1,46 @@
+@if (project(); as p) {
+  <header class="page-header">
+    <div>
+      <a routerLink="/projects" class="back"><mat-icon inline>arrow_back</mat-icon> Projects</a>
+      <h1>{{ p.name }}</h1>
+      @if (p.description) { <p>{{ p.description }}</p> }
+    </div>
+    <div class="actions">
+      <button mat-stroked-button (click)="openMembers()">
+        <mat-icon>group</mat-icon> Members ({{ p.members.length }})
+      </button>
+      <button mat-flat-button (click)="openTask()"><mat-icon>add</mat-icon> New task</button>
+    </div>
+  </header>
+}
+
+@if (loading() && !project()) {
+  <mat-progress-bar mode="indeterminate" />
+} @else {
+  <div class="board" cdkDropListGroup>
+    @for (column of columns(); track column.status) {
+      <section class="column" [attr.aria-label]="column.label">
+        <header class="column-header">
+          <span class="column-title">{{ column.label }}</span>
+          <span class="count">{{ column.tasks.length }}</span>
+          <span class="spacer"></span>
+          <button mat-icon-button (click)="openTask(undefined, column.status)" [matTooltip]="'Add to ' + column.label"
+                  [attr.aria-label]="'Add task to ' + column.label">
+            <mat-icon>add</mat-icon>
+          </button>
+        </header>
+
+        <div class="drop-list" cdkDropList [cdkDropListData]="column.tasks" (cdkDropListDropped)="drop($event, column.status)">
+          @for (task of column.tasks; track task.id) {
+            <app-task-card class="card" cdkDrag [cdkDragData]="task" [task]="task" (click)="openTask(task)"
+                           tabindex="0" (keydown.enter)="openTask(task)" [class.done]="task.status === 'Done'">
+              <div class="card-placeholder" *cdkDragPlaceholder></div>
+            </app-task-card>
+          } @empty {
+            <div class="empty">Drop tasks here</div>
+          }
+        </div>
+      </section>
+    }
+  </div>
+}

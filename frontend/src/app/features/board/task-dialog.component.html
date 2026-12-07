@@ -1,0 +1,93 @@
+<h2 mat-dialog-title>{{ isEdit ? 'Edit task' : 'New task' }}</h2>
+
+<mat-dialog-content>
+  <form [formGroup]="form" id="task-form" (ngSubmit)="save()" class="form">
+    <mat-form-field appearance="outline" class="span-2">
+      <mat-label>Title</mat-label>
+      <input matInput formControlName="title" maxlength="200" />
+      @if (form.controls.title.hasError('required')) { <mat-error>Title is required.</mat-error> }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="span-2">
+      <mat-label>Description</mat-label>
+      <textarea matInput formControlName="description" rows="4" maxlength="4000"></textarea>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Status</mat-label>
+      <mat-select formControlName="status">
+        @for (s of statuses; track s.status) { <mat-option [value]="s.status">{{ s.label }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Priority</mat-label>
+      <mat-select formControlName="priority">
+        @for (p of priorities; track p) { <mat-option [value]="p">{{ p }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Assignee</mat-label>
+      <mat-select formControlName="assigneeId">
+        <mat-option [value]="null">Unassigned</mat-option>
+        @for (m of data.members; track m.userId) { <mat-option [value]="m.userId">{{ m.displayName }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Due date</mat-label>
+      <input matInput [matDatepicker]="picker" formControlName="dueDate" />
+      <mat-datepicker-toggle matIconSuffix [for]="picker" />
+      <mat-datepicker #picker />
+    </mat-form-field>
+  </form>
+
+  @if (data.task; as task) {
+    <p class="muted small">Created by {{ task.createdByName }} on {{ task.createdAtUtc | date: 'medium' }}</p>
+
+    <mat-divider />
+
+    <section class="comments" aria-label="Comments">
+      <h3>Comments ({{ comments().length }})</h3>
+      @for (c of comments(); track c.id) {
+        <div class="comment">
+          <span class="avatar">{{ initials(c.authorName) }}</span>
+          <div class="comment-body">
+            <div class="comment-head">
+              <strong>{{ c.authorName }}</strong>
+              <span class="muted small">{{ c.createdAtUtc | date: 'MMM d, HH:mm' }}</span>
+              @if (canDeleteComment(c)) {
+                <button mat-icon-button class="delete-comment" (click)="deleteComment(c)" aria-label="Delete comment">
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+            </div>
+            <p>{{ c.body }}</p>
+          </div>
+        </div>
+      } @empty {
+        <p class="muted small">No comments yet.</p>
+      }
+
+      <div class="new-comment">
+        <mat-form-field appearance="outline" class="full-width" subscriptSizing="dynamic">
+          <mat-label>Add a comment</mat-label>
+          <textarea matInput [formControl]="commentControl" rows="2" maxlength="2000"
+                    (keydown.control.enter)="addComment()"></textarea>
+          <mat-hint>Ctrl + Enter to post</mat-hint>
+        </mat-form-field>
+        <button mat-stroked-button (click)="addComment()" [disabled]="commentControl.invalid || postingComment()">Post</button>
+      </div>
+    </section>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions>
+  @if (isEdit) {
+    <button mat-button class="danger" (click)="deleteTask()"><mat-icon>delete</mat-icon> Delete</button>
+  }
+  <span class="spacer"></span>
+  <button mat-button mat-dialog-close>Cancel</button>
+  <button mat-flat-button type="submit" form="task-form" [disabled]="saving()">{{ isEdit ? 'Save' : 'Create' }}</button>
+</mat-dialog-actions>

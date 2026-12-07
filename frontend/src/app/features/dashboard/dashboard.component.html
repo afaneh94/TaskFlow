@@ -1,0 +1,79 @@
+<header class="page-header">
+  <div>
+    <h1>Welcome back, {{ auth.currentUser()?.displayName }}</h1>
+    <p>Here is what is happening across your projects.</p>
+  </div>
+  <a mat-stroked-button routerLink="/projects"><mat-icon>folder_open</mat-icon> Go to projects</a>
+</header>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+} @else if (data()) {
+  @let d = data()!;
+  <section class="stats" aria-label="Summary">
+    <mat-card appearance="outlined" class="stat">
+      <span class="stat-label">Projects</span>
+      <span class="stat-value">{{ d.projectCount }}</span>
+    </mat-card>
+    <mat-card appearance="outlined" class="stat">
+      <span class="stat-label">Open tasks</span>
+      <span class="stat-value">{{ openTasks() }}</span>
+      <span class="stat-sub">of {{ d.totalTasks }} total</span>
+    </mat-card>
+    <mat-card appearance="outlined" class="stat" [class.stat-alert]="d.overdueCount > 0">
+      <span class="stat-label"><mat-icon inline>schedule</mat-icon> Overdue</span>
+      <span class="stat-value">{{ d.overdueCount }}</span>
+    </mat-card>
+    <mat-card appearance="outlined" class="stat">
+      <span class="stat-label">Completed</span>
+      <span class="stat-value">{{ completion() }}%</span>
+      <mat-progress-bar mode="determinate" [value]="completion()" aria-label="Completion" />
+    </mat-card>
+  </section>
+
+  <mat-card appearance="outlined" class="panel">
+    <h2>Tasks by status</h2>
+    <div class="status-grid">
+      @for (s of d.statusCounts; track s.status) {
+        <div class="status-tile">
+          <span class="status-count">{{ s.count }}</span>
+          <span class="status-name">{{ statusLabel(s.status) }}</span>
+        </div>
+      }
+    </div>
+  </mat-card>
+
+  <div class="lists">
+    <mat-card appearance="outlined" class="panel">
+      <h2>My open tasks</h2>
+      @for (t of d.myTasks; track t.id) {
+        <a class="task-row" [routerLink]="['/projects', t.projectId]">
+          <div class="task-main">
+            <span class="task-title">{{ t.title }}</span>
+            <span class="muted small">{{ t.projectName }} · {{ statusLabel(t.status) }}</span>
+          </div>
+          <span class="priority priority-{{ t.priority }}">{{ t.priority }}</span>
+          <span class="due">{{ t.dueDate ? (t.dueDate | date: 'MMM d') : '—' }}</span>
+        </a>
+      } @empty {
+        <p class="muted">Nothing assigned to you. Nice!</p>
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined" class="panel">
+      <h2>Overdue</h2>
+      @for (t of d.overdueTasks; track t.id) {
+        <a class="task-row" [routerLink]="['/projects', t.projectId]">
+          <div class="task-main">
+            <span class="task-title">{{ t.title }}</span>
+            <span class="muted small">{{ t.projectName }} · {{ t.assigneeName ?? 'Unassigned' }}</span>
+          </div>
+          <span class="priority priority-{{ t.priority }}">{{ t.priority }}</span>
+          <span class="due overdue">{{ t.dueDate | date: 'MMM d' }}</span>
+        </a>
+      } @empty {
+        <p class="muted">No overdue tasks.</p>
+      }
+    </mat-card>
+  </div>
+}

@@ -1,0 +1,46 @@
+<header class="page-header">
+  <div>
+    <h1>Projects</h1>
+    <p>Projects you own or have been invited to.</p>
+  </div>
+  <button mat-flat-button (click)="create()"><mat-icon>add</mat-icon> New project</button>
+</header>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+} @else {
+  <div class="grid">
+    @for (p of projects(); track p.id) {
+      <mat-card appearance="outlined" class="project-card">
+        <div class="card-head">
+          <a class="title" [routerLink]="['/projects', p.id]">{{ p.name }}</a>
+          <span class="role" [class.owner]="p.myRole === 'Owner'">{{ p.myRole }}</span>
+          @if (p.myRole === 'Owner') {
+            <button mat-icon-button [matMenuTriggerFor]="menu" aria-label="Project actions">
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu">
+              <button mat-menu-item (click)="edit(p)"><mat-icon>edit</mat-icon> Edit</button>
+              <button mat-menu-item (click)="remove(p)"><mat-icon>delete</mat-icon> Delete</button>
+            </mat-menu>
+          }
+        </div>
+        <p class="description">{{ p.description || 'No description.' }}</p>
+        <div class="progress">
+          <mat-progress-bar mode="determinate" [value]="progress(p)" [attr.aria-label]="'Progress for ' + p.name" />
+          <span class="muted">{{ p.doneCount }}/{{ p.taskCount }} done</span>
+        </div>
+        <div class="card-foot">
+          <span class="muted"><mat-icon inline>group</mat-icon> {{ p.memberCount }} member{{ p.memberCount === 1 ? '' : 's' }}</span>
+          <a mat-button [routerLink]="['/projects', p.id]">Open board <mat-icon iconPositionEnd>arrow_forward</mat-icon></a>
+        </div>
+      </mat-card>
+    } @empty {
+      <div class="center-state">
+        <mat-icon>folder_off</mat-icon>
+        <p>You are not part of any project yet.</p>
+        <button mat-flat-button (click)="create()">Create your first project</button>
+      </div>
+    }
+  </div>
+}

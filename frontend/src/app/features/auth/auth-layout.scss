@@ -1,0 +1,9 @@
+:host { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+.auth-card { width: 100%; max-width: 400px; padding: 32px; box-sizing: border-box; }
+.brand { display: flex; align-items: center; gap: 8px; color: var(--tf-primary); font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+.subtitle { margin: 0 0 24px; color: var(--tf-muted); }
+form { display: flex; flex-direction: column; gap: 4px; }
+.submit { margin-top: 8px; height: 44px; }
+.error { background: var(--tf-danger-soft); color: var(--tf-danger); padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; }
+.switch { margin-top: 20px; text-align: center; color: var(--tf-muted); font-size: 14px; }
+.demo-hint { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: var(--tf-primary-soft); font-size: 13px; }
