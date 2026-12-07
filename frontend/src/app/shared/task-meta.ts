@@ -29,7 +29,8 @@ export function toIsoDate(date: Date | null): string | null {
 /** Parses an ISO calendar date (yyyy-MM-dd) as a local Date. */
 export function fromIsoDate(value: string | null): Date | null {
   if (!value) return null;
-  const [y, m, d] = value.split('-').map(Number);
+  const [y = NaN, m = NaN, d = NaN] = value.split('-').map(Number);
+  if ([y, m, d].some(Number.isNaN)) return null;
   return new Date(y, m - 1, d);
 }
 
@@ -39,6 +40,6 @@ export function initials(name: string | null | undefined): string {
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
+    .map((part) => part.charAt(0).toUpperCase())
     .join('');
 }
