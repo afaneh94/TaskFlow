@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { filter, switchMap } from 'rxjs';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -52,6 +53,10 @@ export class TaskDialogComponent implements OnInit {
   protected readonly saving = signal(false);
   protected readonly comments = signal<Comment[]>([]);
   protected readonly postingComment = signal(false);
+  /** Set when the server rejected a save because the task changed since it was loaded (HTTP 409). */
+  protected readonly conflict = signal(false);
+  /** Concurrency token of the version the form is based on. */
+  private rowVersion: string | null = this.data.task?.rowVersion ?? null;
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     title: [this.data.task?.title ?? '', [Validators.required, Validators.maxLength(200)]],
@@ -88,22 +93,50 @@ export class TaskDialogComponent implements OnInit {
       status: value.status,
       dueDate: toIsoDate(value.dueDate),
       assigneeId: value.assigneeId,
-      rowVersion: this.data.task?.rowVersion ?? null,
+      rowVersion: this.rowVersion,
     };
 
     const call = this.data.task
       ? this.taskService.update(this.data.task.id, request)
       : this.taskService.create(this.data.projectId, request);
 
+    this.conflict.set(false);
     call.subscribe({
       next: () => {
         this.notifications.success(this.isEdit ? 'Task updated' : 'Task created');
         this.dialogRef.close('saved');
       },
-      error: (err) => {
-        this.notifications.error(err);
+      error: (err: unknown) => {
+        if (err instanceof HttpErrorResponse && err.status === 409) {
+          // Someone saved this task after we opened it. Keep the user's edits on screen and let them decide.
+          this.conflict.set(true);
+        } else {
+          this.notifications.error(err);
+        }
         this.saving.set(false);
       },
+    });
+  }
+
+  /** Conflict resolution: load the latest version, show it, and allow saving on top of it. */
+  protected reloadLatest(): void {
+    const task = this.data.task;
+    if (!task) return;
+    this.taskService.get(task.id).subscribe({
+      next: (latest) => {
+        this.rowVersion = latest.rowVersion;
+        this.form.patchValue({
+          title: latest.title,
+          description: latest.description ?? '',
+          status: latest.status,
+          priority: latest.priority,
+          dueDate: fromIsoDate(latest.dueDate),
+          assigneeId: latest.assigneeId,
+        });
+        this.conflict.set(false);
+        this.notifications.success('Loaded the latest version');
+      },
+      error: (err) => this.notifications.error(err),
     });
   }
 

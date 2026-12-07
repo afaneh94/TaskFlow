@@ -1,6 +1,14 @@
 <h2 mat-dialog-title>{{ isEdit ? 'Edit task' : 'New task' }}</h2>
 
 <mat-dialog-content>
+  @if (conflict()) {
+    <div class="conflict" role="alert" data-testid="conflict-banner">
+      <mat-icon>sync_problem</mat-icon>
+      <span>Someone else changed this task while you were editing. Reload to see their version, then re-apply your changes.</span>
+      <button mat-stroked-button type="button" (click)="reloadLatest()">Reload latest</button>
+    </div>
+  }
+
   <form [formGroup]="form" id="task-form" (ngSubmit)="save()" class="form">
     <mat-form-field appearance="outline" class="span-2">
       <mat-label>Title</mat-label>
