@@ -13,6 +13,9 @@ updates:
       test:
         patterns: ["xunit*", "coverlet*", "Microsoft.NET.Test.Sdk", "Respawn", "FluentAssertions"]
     ignore:
+      # Major upgrades (e.g. .NET 9 -> 11) are planned migrations, not bot bumps.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
       # Stay on .NET 9 packages until the runtime itself is upgraded.
       - dependency-name: "Microsoft.*"
         update-types: ["version-update:semver-major"]
