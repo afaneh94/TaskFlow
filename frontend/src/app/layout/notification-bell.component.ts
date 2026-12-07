@@ -2,7 +2,7 @@ import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
-import { switchMap, timer } from 'rxjs';
+import { interval, startWith, switchMap } from 'rxjs';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -62,8 +62,8 @@ export class NotificationBellComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   ngOnInit(): void {
-    timer(0, POLL_INTERVAL_MS)
-      .pipe(switchMap(() => this.inbox.refreshUnreadCount()), takeUntilDestroyed(this.destroyRef))
+    interval(POLL_INTERVAL_MS)
+      .pipe(startWith(0), switchMap(() => this.inbox.refreshUnreadCount()), takeUntilDestroyed(this.destroyRef))
       .subscribe({ error: () => undefined });
 
     this.realtime.notifications$
