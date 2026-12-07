@@ -4,6 +4,7 @@ using TaskFlow.Application.Common.Exceptions;
 using TaskFlow.Application.Common.Interfaces;
 using TaskFlow.Application.Common.Security;
 using TaskFlow.Application.Features.Activity;
+using TaskFlow.Application.Features.Realtime;
 using TaskFlow.Domain.Entities;
 using TaskFlow.Domain.Enums;
 
@@ -20,7 +21,8 @@ public sealed class CommentService(
     IApplicationDbContext db,
     ICurrentUserService currentUser,
     ProjectAccessGuard access,
-    IValidator<CreateCommentRequest> validator) : ICommentService
+    IValidator<CreateCommentRequest> validator,
+    IBoardEventPublisher events) : ICommentService
 {
     public async Task<IReadOnlyList<CommentDto>> GetForTaskAsync(int taskId, CancellationToken ct = default)
     {
@@ -51,7 +53,9 @@ public sealed class CommentService(
         await db.SaveChangesAsync(ct);
 
         var authorName = await db.Users.Where(u => u.Id == comment.AuthorId).Select(u => u.DisplayName).FirstAsync(ct);
-        return new CommentDto(comment.Id, taskId, comment.AuthorId, authorName, comment.Body, comment.CreatedAtUtc);
+        var dto = new CommentDto(comment.Id, taskId, comment.AuthorId, authorName, comment.Body, comment.CreatedAtUtc);
+        await events.CommentAddedAsync(new CommentAddedEvent(task.ProjectId, currentUser.UserId, dto), ct);
+        return dto;
     }
 
     /// <summary>Authors can delete their own comments; project owners can moderate any comment.</summary>

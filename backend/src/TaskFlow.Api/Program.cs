@@ -4,6 +4,7 @@ using Serilog;
 using TaskFlow.Api.ErrorHandling;
 using TaskFlow.Api.Extensions;
 using TaskFlow.Api.Middleware;
+using TaskFlow.Api.Realtime;
 using TaskFlow.Api.Services;
 using TaskFlow.Application;
 using TaskFlow.Application.Common.Interfaces;
@@ -43,7 +44,8 @@ try
         .AddSwaggerWithJwt()
         .AddFrontendCors(builder.Configuration)
         .AddAuthRateLimiting(builder.Configuration)
-        .AddTaskFlowHealthChecks();
+        .AddTaskFlowHealthChecks()
+        .AddRealtime();
 
     var app = builder.Build();
 
@@ -76,6 +78,7 @@ try
 
     app.MapControllers();
     app.MapTaskFlowHealthChecks();
+    app.MapHub<BoardHub>(BoardHub.Path);
 
     await app.RunAsync();
 }

@@ -5,6 +5,7 @@ using TaskFlow.Application.Common.Exceptions;
 using TaskFlow.Application.Common.Interfaces;
 using TaskFlow.Application.Common.Security;
 using TaskFlow.Application.Features.Activity;
+using TaskFlow.Application.Features.Realtime;
 using TaskFlow.Domain.Entities;
 using TaskFlow.Domain.Enums;
 
@@ -26,7 +27,8 @@ public sealed class TaskService(
     ProjectAccessGuard access,
     TimeProvider clock,
     IValidator<SaveTaskRequest> saveValidator,
-    IValidator<MoveTaskRequest> moveValidator) : ITaskService
+    IValidator<MoveTaskRequest> moveValidator,
+    IBoardEventPublisher events) : ITaskService
 {
     public async Task<IReadOnlyList<TaskDto>> GetByProjectAsync(int projectId, CancellationToken ct = default)
     {
@@ -79,7 +81,9 @@ public sealed class TaskService(
             $"created {ActivityText.Quote(task.Title)} in {ActivityText.Status(task.Status)}", task.Id));
         await db.SaveChangesAsync(ct);
 
-        return await GetByIdAsync(task.Id, ct);
+        var created = await GetByIdAsync(task.Id, ct);
+        await events.TaskCreatedAsync(new TaskChangedEvent(projectId, currentUser.UserId, created), ct);
+        return created;
     }
 
     public async Task<TaskDto> UpdateAsync(int taskId, SaveTaskRequest request, CancellationToken ct = default)
@@ -124,7 +128,9 @@ public sealed class TaskService(
         }
 
         await db.SaveChangesAsync(ct);
-        return await GetByIdAsync(taskId, ct);
+        var updated = await GetByIdAsync(taskId, ct);
+        await events.TaskUpdatedAsync(new TaskChangedEvent(updated.ProjectId, currentUser.UserId, updated), ct);
+        return updated;
     }
 
     public async Task<TaskDto> MoveAsync(int taskId, MoveTaskRequest request, CancellationToken ct = default)
@@ -141,7 +147,9 @@ public sealed class TaskService(
         await PlaceTaskAsync(task, request.Status, request.Position, ct);
         await db.SaveChangesAsync(ct);
 
-        return await GetByIdAsync(taskId, ct);
+        var moved = await GetByIdAsync(taskId, ct);
+        await events.TaskMovedAsync(new TaskChangedEvent(moved.ProjectId, currentUser.UserId, moved), ct);
+        return moved;
     }
 
     public async Task DeleteAsync(int taskId, CancellationToken ct = default)
@@ -159,6 +167,7 @@ public sealed class TaskService(
         Renumber(remaining);
 
         await db.SaveChangesAsync(ct);
+        await events.TaskDeletedAsync(new TaskDeletedEvent(task.ProjectId, currentUser.UserId, taskId), ct);
     }
 
     /// <summary>

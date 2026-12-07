@@ -10,6 +10,7 @@ using TaskFlow.Application.Features.Auth;
 using TaskFlow.Application.Features.Comments;
 using TaskFlow.Application.Features.Dashboard;
 using TaskFlow.Application.Features.Projects;
+using TaskFlow.Application.Features.Realtime;
 using TaskFlow.Application.Features.Tasks;
 using TaskFlow.Domain.Entities;
 using TaskFlow.Domain.Enums;
@@ -46,6 +47,9 @@ public sealed class TestFixture : IDisposable
 
     public TaskFlowMetrics Metrics { get; } = new(new TestMeterFactory());
 
+    /// <summary>Captures published board events so tests can assert on real-time behaviour.</summary>
+    public RecordingBoardEventPublisher Events { get; } = new();
+
     public AuthService AuthService(IPasswordHasher hasher) => new(
         Db, hasher, new FakeTokenGenerator(), _currentUser,
         new RegisterRequestValidator(), new LoginRequestValidator(),
@@ -55,9 +59,9 @@ public sealed class TestFixture : IDisposable
         Db, _currentUser, Access, new SaveProjectRequestValidator(), new AddMemberRequestValidator());
 
     public TaskService TaskService() => new(
-        Db, _currentUser, Access, Clock, new SaveTaskRequestValidator(), new MoveTaskRequestValidator());
+        Db, _currentUser, Access, Clock, new SaveTaskRequestValidator(), new MoveTaskRequestValidator(), Events);
 
-    public CommentService CommentService() => new(Db, _currentUser, Access, new CreateCommentRequestValidator());
+    public CommentService CommentService() => new(Db, _currentUser, Access, new CreateCommentRequestValidator(), Events);
 
     public DashboardService DashboardService() => new(Db, _currentUser, Clock);
 
@@ -156,3 +160,20 @@ public sealed class TestMeterFactory : IMeterFactory
     public void Dispose() => _meters.ForEach(m => m.Dispose());
 }
 
+
+public sealed class RecordingBoardEventPublisher : IBoardEventPublisher
+{
+    public List<(string Name, int ProjectId, object Payload)> Published { get; } = [];
+
+    public Task TaskCreatedAsync(TaskChangedEvent e, CancellationToken ct = default) => Record("TaskCreated", e.ProjectId, e);
+    public Task TaskUpdatedAsync(TaskChangedEvent e, CancellationToken ct = default) => Record("TaskUpdated", e.ProjectId, e);
+    public Task TaskMovedAsync(TaskChangedEvent e, CancellationToken ct = default) => Record("TaskMoved", e.ProjectId, e);
+    public Task TaskDeletedAsync(TaskDeletedEvent e, CancellationToken ct = default) => Record("TaskDeleted", e.ProjectId, e);
+    public Task CommentAddedAsync(CommentAddedEvent e, CancellationToken ct = default) => Record("CommentAdded", e.ProjectId, e);
+
+    private Task Record(string name, int projectId, object payload)
+    {
+        Published.Add((name, projectId, payload));
+        return Task.CompletedTask;
+    }
+}
