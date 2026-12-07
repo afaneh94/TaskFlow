@@ -1,5 +1,8 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using TaskFlow.Infrastructure.Identity;
@@ -9,16 +12,23 @@ namespace TaskFlow.Api.Extensions;
 public static class ServiceCollectionExtensions
 {
     public const string FrontendCorsPolicy = "Frontend";
+    public const string AuthRateLimitPolicy = "auth";
 
-    public static IServiceCollection AddJwtAuthentication(this IServiceCollection services, IConfiguration configuration)
+    /// <summary>
+    /// JWT bearer validation is configured from the validated <see cref="JwtOptions"/> (not by reading raw
+    /// configuration), so a missing or short signing key fails at startup via ValidateOnStart.
+    /// </summary>
+    public static IServiceCollection AddJwtAuthentication(this IServiceCollection services)
     {
-        var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
-                  ?? throw new InvalidOperationException("JWT settings are missing.");
-
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(options =>
+            .AddJwtBearer();
+
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
             {
+                var jwt = jwtOptions.Value;
+
                 // Keep claim names as issued ("sub", "email") instead of mapping to legacy XML-SOAP URIs.
                 options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
@@ -54,7 +64,7 @@ public static class ServiceCollectionExtensions
             var scheme = new OpenApiSecurityScheme
             {
                 Name = "Authorization",
-                Description = "Paste the access token returned by /api/auth/login.",
+                Description = "Paste the access token returned by /auth/login.",
                 In = ParameterLocation.Header,
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
@@ -73,8 +83,46 @@ public static class ServiceCollectionExtensions
         var origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:4201"];
 
         services.AddCors(options => options.AddPolicy(FrontendCorsPolicy, policy =>
-            policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+            policy.WithOrigins(origins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .WithExposedHeaders("X-Correlation-ID")));
 
         return services;
     }
+
+    /// <summary>Per-IP fixed window on the anonymous auth endpoints (brute-force / credential-stuffing brake).</summary>
+    public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<AuthRateLimitOptions>()
+            .Bind(configuration.GetSection(AuthRateLimitOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(AuthRateLimitPolicy, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<IOptions<AuthRateLimitOptions>>().Value;
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = limits.PermitLimit,
+                        Window = TimeSpan.FromSeconds(limits.WindowSeconds)
+                    });
+            });
+        });
+
+        return services;
+    }
+}
+
+public sealed class AuthRateLimitOptions
+{
+    public const string SectionName = "RateLimiting:Auth";
+
+    [Range(1, 10_000)] public int PermitLimit { get; init; } = 20;
+    [Range(1, 3600)] public int WindowSeconds { get; init; } = 60;
 }

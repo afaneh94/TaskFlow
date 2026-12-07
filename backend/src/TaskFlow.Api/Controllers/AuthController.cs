@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TaskFlow.Api.Extensions;
 using TaskFlow.Application.Features.Auth;
 
 namespace TaskFlow.Api.Controllers;
@@ -13,7 +14,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     /// <summary>Creates an account and returns an access token.</summary>
     [HttpPost("register")]
     [AllowAnonymous]
-    [EnableRateLimiting("auth")]
+    [EnableRateLimiting(ServiceCollectionExtensions.AuthRateLimitPolicy)]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -26,7 +27,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     /// <summary>Exchanges email and password for an access token.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
-    [EnableRateLimiting("auth")]
+    [EnableRateLimiting(ServiceCollectionExtensions.AuthRateLimitPolicy)]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken ct) =>

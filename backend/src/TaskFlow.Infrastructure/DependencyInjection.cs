@@ -10,21 +10,28 @@ namespace TaskFlow.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
-    {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-                               ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+    public const string ConnectionStringName = "DefaultConnection";
 
-        services.AddDbContext<AppDbContext>(options =>
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    {
+        // The connection string is resolved when the DbContext is built (not at registration), so hosts and test
+        // factories can override configuration after Program has started composing services.
+        services.AddDbContext<AppDbContext>((provider, options) =>
+        {
+            var connectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString(ConnectionStringName)
+                                   ?? throw new InvalidOperationException(
+                                       $"Connection string '{ConnectionStringName}' is not configured.");
+
             options.UseSqlServer(connectionString, sql =>
             {
                 sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
                 sql.EnableRetryOnFailure(maxRetryCount: 3);
-            }));
+            });
+        });
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         services.AddOptions<JwtOptions>()
-            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .BindConfiguration(JwtOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
 

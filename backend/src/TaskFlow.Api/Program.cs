@@ -1,6 +1,7 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
-using System.Threading.RateLimiting;
 using Serilog;
+using TaskFlow.Api.ErrorHandling;
 using TaskFlow.Api.Extensions;
 using TaskFlow.Api.Middleware;
 using TaskFlow.Api.Services;
@@ -11,7 +12,7 @@ using TaskFlow.Infrastructure.Persistence.Seed;
 
 // Minimal console logger for failures that happen before the host (and Serilog proper) is built.
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console(formatProvider: System.Globalization.CultureInfo.InvariantCulture)
+    .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
     .CreateLogger();
 
 try
@@ -26,7 +27,7 @@ try
 
     builder.Services
         .AddApplication()
-        .AddInfrastructure(builder.Configuration);
+        .AddInfrastructure();
 
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
@@ -36,26 +37,21 @@ try
         .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
     builder.Services
-        .AddJwtAuthentication(builder.Configuration)
+        .AddApiProblemDetails()
+        .AddJwtAuthentication()
         .AddSwaggerWithJwt()
         .AddFrontendCors(builder.Configuration)
+        .AddAuthRateLimiting(builder.Configuration)
         .AddTaskFlowHealthChecks();
-
-    // Basic brute-force protection for the anonymous auth endpoints.
-    builder.Services.AddRateLimiter(options =>
-    {
-        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
-    });
 
     var app = builder.Build();
 
+    // Order matters: correlation first so every later log line (including errors) carries the id.
     app.UseMiddleware<CorrelationIdMiddleware>();
     app.UseMiddleware<SecurityHeadersMiddleware>();
     app.UseStructuredRequestLogging();
-    app.UseMiddleware<ExceptionHandlingMiddleware>();
+    app.UseExceptionHandler();
+    app.UseStatusCodePages();
 
     if (!app.Environment.IsDevelopment())
     {
