@@ -18,6 +18,9 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
 
+    // Don't advertise the server stack.
+    builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
+
     builder.AddSerilogLogging();
     builder.AddTelemetry();
 
@@ -50,8 +53,15 @@ try
     var app = builder.Build();
 
     app.UseMiddleware<CorrelationIdMiddleware>();
+    app.UseMiddleware<SecurityHeadersMiddleware>();
     app.UseStructuredRequestLogging();
     app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+    if (!app.Environment.IsDevelopment())
+    {
+        // TLS terminates at the ingress or reverse proxy; browsers still receive the HSTS policy.
+        app.UseHsts();
+    }
 
     if (app.Environment.IsDevelopment())
     {
